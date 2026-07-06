@@ -1,0 +1,49 @@
+---
+- name: Configure jetson orin for drivebrain
+  hosts: jetson_orin
+  become: false
+
+  tasks: 
+
+    # Linux router setup
+
+    - name: Install linux-router dependencies
+      become: true
+      ansible.builtin.apt:
+        name:
+          - hostapd
+          - dnsmasq
+          - iptables
+          - iw
+          - haveged
+        state: present
+        update_cache: true
+
+    - name: Install linux-router executable
+      become: true
+      ansible.builtin.copy: 
+        src: files/lnxrouter
+        dest: /usr/local/bin/lnxrouter
+        mode: '0755'
+    
+    - name: Install linux-router service
+      become: true
+      ansible.builtin.copy: 
+        src: linux-router.service
+        dest: /etc/systemd/system/linux-router.service
+        mode: '0644'
+      register: linux_router_service
+
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd: 
+        daemon_reload: true
+      when: linux_router_service.changed
+
+    - name: Enable and start linux-router
+      become: true
+      ansible.builtin.systemd: 
+          name: linux-router
+          enabled: true
+          state: started
+

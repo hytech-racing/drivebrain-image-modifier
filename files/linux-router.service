@@ -1,0 +1,12 @@
+[Unit]
+Description=Linux Router
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/lnxrouter -d -g 192.168.203.67 -n --ap wlan0 ht11
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+
