@@ -39,6 +39,10 @@
       ansible.builtin.systemd: 
         daemon_reload: true
       when: linux_router_service.changed
+    
+    - name: Disconnect the wifi device
+      become: true
+      ansible.builtin.command: nmcli device disconnect wlP1p1s0
 
     - name: Enable and start linux-router
       become: true
@@ -46,4 +50,34 @@
           name: linux-router
           enabled: true
           state: started
+
+    # Drivebrain Service Setup
+
+    - name: Download Drivebrain executable
+      become: true
+      ansible.builtin.get_url:
+        url: "https://github.com/hytech-racing/drivebrain/releases/download/v1.0.1/drivebrain"
+        dest: /usr/local/bin/drivebrain
+        mode: "0755"
+
+    - name: Install Drivebrain service
+      become: true
+      ansible.builtin.copy:
+        src: drivebrain.service
+        dest: /etc/systemd/system/drivebrain.service
+        mode: "0644"
+
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start Drivebrain
+      become: true
+      ansible.builtin.systemd:
+        name: drivebrain
+        enabled: true
+        state: started
+
+    
 
