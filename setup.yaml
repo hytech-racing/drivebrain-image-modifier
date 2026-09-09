@@ -53,6 +53,19 @@
 
     # Drivebrain Service Setup
 
+    - name: Install Drivebrain Sensor Deps
+      become: true
+      ansible.builtin.apt:
+        name:
+          - linuxptp
+          - libusb-1.0-0
+          - qtbase5-dev
+          - qtchooser
+          - qt5-qmake
+          - qtbase5-dev-tools
+        state: present
+        update_cache: true
+
     - name: Download Drivebrain executable
       become: true
       ansible.builtin.get_url:
@@ -80,4 +93,3 @@
         state: started
 
     
-

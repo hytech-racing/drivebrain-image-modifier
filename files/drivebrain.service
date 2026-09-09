@@ -1,0 +1,11 @@
+[Unit]
+Description=Drivebrain Service
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/drivebrain -c /home/hytech/config/drivebrain_config.json -d /home/hytech/config/hytech.dbc
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
