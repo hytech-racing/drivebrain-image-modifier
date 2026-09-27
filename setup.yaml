@@ -4,13 +4,10 @@
   become: false
 
   vars:
-    # i350 ports -> sensors. Check interface names on the jetson with `ip -br link`.
-    # Each port gets its own subnet. Sensor IPs are stored on the sensors themselves:
-    #   cam1 192.168.1.54, cam2 192.168.2.54 (persistent IP), lidar 169.254.77.2 (link-local)
     sensor_ports:
       - { name: cam1,  iface: enP5p1s0f1, ip: 192.168.1.102/24, mtu: 9000 }
       - { name: cam2,  iface: enP5p1s0f2, ip: 192.168.2.102/24, mtu: 9000 }
-      - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }  # matches OusterComms udp_dest
+      - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }
 
   tasks:
 
@@ -95,29 +92,6 @@
         mode: "0600"
       loop: "{{ sensor_ports }}"
 
-    # Onboard ethernet for pulling recordings: plug a laptop in, give it 192.168.100.2/24,
-    # then `rsync -P hytech@192.168.100.1:/home/hytech/recordings/<file>.mcap .`
-    - name: Configure static IP on laptop download port
-      become: true
-      ansible.builtin.copy:
-        dest: /etc/NetworkManager/system-connections/download.nmconnection
-        mode: "0600"
-        content: |
-          [connection]
-          id=download
-          type=ethernet
-          interface-name=end0
-          autoconnect=true
-          autoconnect-priority=100
-
-          [ipv4]
-          method=manual
-          address1=192.168.100.1/24
-          never-default=true
-
-          [ipv6]
-          method=disabled
-
     - name: Reload NetworkManager connections
       become: true
       ansible.builtin.command: nmcli connection reload
@@ -128,7 +102,7 @@
       loop: "{{ sensor_ports }}"
       failed_when: false
 
-    # Ouster wants >= 8MB, Spinnaker (Blackfly) recommends 10MB
+    # Ouster wants >= 8MB, Blackfly recommends 10MB
     - name: Raise socket receive buffer limits
       become: true
       ansible.posix.sysctl:
@@ -172,8 +146,7 @@
         - ptp4l-sensors
         - phc2sys-sensors
 
-    # Max performance power mode (MAXN = mode 0 on AGX Orin). Persists across reboots;
-    # a mode change may only fully apply after a reboot.
+    # Max performance power mode
     - name: Set MAXN power mode
       become: true
       ansible.builtin.shell: nvpmodel -q | grep -q MAXN || (echo NO | nvpmodel -m 0)
@@ -184,6 +157,7 @@
       become: true
       ansible.builtin.command: nmcli device disconnect wlP1p1s0
 
+    # This should always be last after all actions requiring Internet access are completed
     - name: Enable and start linux-router
       become: true
       ansible.builtin.systemd: 
