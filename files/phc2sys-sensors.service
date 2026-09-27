@@ -1,0 +1,13 @@
+[Unit]
+Description=Sync i350 port hardware clocks to system clock
+Requires=ptp4l-sensors.service
+After=ptp4l-sensors.service
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/phc2sys -a -rr
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

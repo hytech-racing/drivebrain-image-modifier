@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/lnxrouter -d -g 192.168.203.67 -n --ap wlan0 ht11
+ExecStart=/usr/local/bin/lnxrouter -d -g 192.168.203.67 -n --ap wlP1p1s0 ht11
 Restart=on-failure
 
 [Install]

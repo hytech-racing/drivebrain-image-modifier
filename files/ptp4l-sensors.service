@@ -1,0 +1,12 @@
+[Unit]
+Description=PTP grandmaster for sensor ports
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/ptp4l -f /etc/ptp4l-sensors.conf
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
