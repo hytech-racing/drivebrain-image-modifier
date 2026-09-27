@@ -1,0 +1,17 @@
+[connection]
+id=sensor-{{ item.name }}
+type=ethernet
+interface-name={{ item.iface }}
+autoconnect=true
+autoconnect-priority=100
+
+[ethernet]
+mtu={{ item.mtu }}
+
+[ipv4]
+method=manual
+address1={{ item.ip }}
+never-default=true
+
+[ipv6]
+method=disabled

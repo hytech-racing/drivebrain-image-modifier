@@ -3,7 +3,16 @@
   hosts: jetson_orin
   become: false
 
-  tasks: 
+  vars:
+    # i350 ports -> sensors. Check interface names on the jetson with `ip -br link`.
+    # Each port gets its own subnet. Sensor IPs are stored on the sensors themselves:
+    #   cam1 192.168.1.54, cam2 192.168.2.54 (persistent IP), lidar 169.254.77.2 (link-local)
+    sensor_ports:
+      - { name: cam1,  iface: enP5p1s0f1, ip: 192.168.1.102/24, mtu: 9000 }
+      - { name: cam2,  iface: enP5p1s0f2, ip: 192.168.2.102/24, mtu: 9000 }
+      - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }  # matches OusterComms udp_dest
+
+  tasks:
 
     # Linux router setup
 
@@ -40,17 +49,6 @@
         daemon_reload: true
       when: linux_router_service.changed
     
-    - name: Disconnect the wifi device
-      become: true
-      ansible.builtin.command: nmcli device disconnect wlP1p1s0
-
-    - name: Enable and start linux-router
-      become: true
-      ansible.builtin.systemd: 
-          name: linux-router
-          enabled: true
-          state: started
-
     # Drivebrain Service Setup
 
     - name: Install Drivebrain Sensor Deps
@@ -58,6 +56,7 @@
       ansible.builtin.apt:
         name:
           - linuxptp
+          - tcpdump
           - libusb-1.0-0
           - qtbase5-dev
           - qtchooser
@@ -65,13 +64,6 @@
           - qtbase5-dev-tools
         state: present
         update_cache: true
-
-    - name: Download Drivebrain executable
-      become: true
-      ansible.builtin.get_url:
-        url: "https://github.com/hytech-racing/drivebrain/releases/download/v1.0.1/drivebrain"
-        dest: /usr/local/bin/drivebrain
-        mode: "0755"
 
     - name: Install Drivebrain service
       become: true
@@ -93,3 +85,108 @@
         state: started
 
     
+    # Sensor network (i350): static IPs, receive buffers, PTP
+
+    - name: Configure static IPs on sensor ports
+      become: true
+      ansible.builtin.template:
+        src: sensor.nmconnection.j2
+        dest: "/etc/NetworkManager/system-connections/sensor-{{ item.name }}.nmconnection"
+        mode: "0600"
+      loop: "{{ sensor_ports }}"
+
+    # Onboard ethernet for pulling recordings: plug a laptop in, give it 192.168.100.2/24,
+    # then `rsync -P hytech@192.168.100.1:/home/hytech/recordings/<file>.mcap .`
+    - name: Configure static IP on laptop download port
+      become: true
+      ansible.builtin.copy:
+        dest: /etc/NetworkManager/system-connections/download.nmconnection
+        mode: "0600"
+        content: |
+          [connection]
+          id=download
+          type=ethernet
+          interface-name=end0
+          autoconnect=true
+          autoconnect-priority=100
+
+          [ipv4]
+          method=manual
+          address1=192.168.100.1/24
+          never-default=true
+
+          [ipv6]
+          method=disabled
+
+    - name: Reload NetworkManager connections
+      become: true
+      ansible.builtin.command: nmcli connection reload
+
+    - name: Bring up sensor connections (fails harmlessly if the sensor is unplugged)
+      become: true
+      ansible.builtin.command: "nmcli connection up sensor-{{ item.name }}"
+      loop: "{{ sensor_ports }}"
+      failed_when: false
+
+    # Ouster wants >= 8MB, Spinnaker (Blackfly) recommends 10MB
+    - name: Raise socket receive buffer limits
+      become: true
+      ansible.posix.sysctl:
+        name: "{{ item }}"
+        value: "10485760"
+        sysctl_file: /etc/sysctl.d/99-sensors.conf
+        reload: true
+      loop:
+        - net.core.rmem_max
+        - net.core.rmem_default
+
+    - name: Install ptp4l config
+      become: true
+      ansible.builtin.template:
+        src: ptp4l-sensors.conf.j2
+        dest: /etc/ptp4l-sensors.conf
+        mode: "0644"
+
+    - name: Install PTP services
+      become: true
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - ptp4l-sensors.service
+        - phc2sys-sensors.service
+
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and restart PTP services
+      become: true
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: restarted
+      loop:
+        - ptp4l-sensors
+        - phc2sys-sensors
+
+    # Max performance power mode (MAXN = mode 0 on AGX Orin). Persists across reboots;
+    # a mode change may only fully apply after a reboot.
+    - name: Set MAXN power mode
+      become: true
+      ansible.builtin.shell: nvpmodel -q | grep -q MAXN || (echo NO | nvpmodel -m 0)
+      register: nvpmodel_result
+      changed_when: nvpmodel_result.stdout != ""
+
+    - name: Disconnect the wifi device
+      become: true
+      ansible.builtin.command: nmcli device disconnect wlP1p1s0
+
+    - name: Enable and start linux-router
+      become: true
+      ansible.builtin.systemd: 
+          name: linux-router
+          enabled: true
+          state: started

@@ -1,0 +1,11 @@
+[global]
+# Jetson is grandmaster for every sensor port
+priority1 10
+time_stamping hardware
+# Each i350 port has its own PHC; phc2sys keeps them in sync
+boundary_clock_jbod 1
+tx_timestamp_timeout 10
+
+{% for port in sensor_ports %}
+[{{ port.iface }}]
+{% endfor %}
