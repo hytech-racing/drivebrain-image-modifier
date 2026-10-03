@@ -11,8 +11,27 @@
 
   tasks:
 
-    # Linux router setup
+    # bring up usb1 NCM link for MACOS Ethernet bridging
+    - name: Install USB NCM bridge service
+      become: true
+      ansible.builtin.copy:
+        src: files/usb-ncm-link.service
+        dest: /etc/systemd/system/usb-ncm-link.service
+        mode: "0644"
 
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start USB NCM bridge service
+      become: true
+      ansible.builtin.systemd:
+        name: usb-ncm-link
+        enabled: true
+        state: started
+
+    # Linux router setup
     - name: Install linux-router dependencies
       become: true
       ansible.builtin.apt:

@@ -1,0 +1,14 @@
+[Unit]
+Description=Bring up Jetson USB NCM interface
+After=nv-l4t-usb-device-mode.service
+Requires=nv-l4t-usb-device-mode.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ip link set usb1 down
+ExecStart=/usr/sbin/ip link set usb1 master l4tbr0
+ExecStart=/usr/sbin/ip link set usb1 up
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
