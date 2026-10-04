@@ -6,6 +6,6 @@ time_stamping hardware
 boundary_clock_jbod 1
 tx_timestamp_timeout 10
 
-{% for port in sensor_ports %}
+{% for port in ethernet_ports %}
 [{{ port.iface }}]
 {% endfor %}

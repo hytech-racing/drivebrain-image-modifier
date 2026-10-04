@@ -4,10 +4,11 @@
   become: false
 
   vars:
-    sensor_ports:
-      - { name: cam1,  iface: enP5p1s0f1, ip: 192.168.1.102/24, mtu: 9000 }
-      - { name: cam2,  iface: enP5p1s0f2, ip: 192.168.2.102/24, mtu: 9000 }
-      - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }
+    ethernet_ports:
+    - { name: cam1, iface: enP5p1s0f1, ip: 192.168.1.102/24, mtu: 9000 }
+    - { name: cam2, iface: enP5p1s0f2, ip: 192.168.2.102/24, mtu: 9000 }
+    - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }
+    - { name: main, iface: end0, ip: 192.168.10.1/24, mtu: 1500 }
 
   tasks:
 
@@ -66,7 +67,7 @@
       when: linux_router_service.changed
 
     # Mount the ssd
-    
+
     - name: Ensure mount point directory exists
       become: true
       ansible.builtin.file:
@@ -139,22 +140,29 @@
     
     # Sensor network (i350): static IPs, receive buffers, PTP
 
-    - name: Configure static IPs on sensor ports
+    - name: Remove old end0 connection
+      become: true
+      ansible.builtin.command: nmcli connection delete download
+      register: delete_download
+      failed_when: false
+      changed_when: "'successfully deleted' in delete_download.stdout"
+
+    - name: Configure static IPs on Ethernet ports
       become: true
       ansible.builtin.template:
         src: sensor.nmconnection.j2
         dest: "/etc/NetworkManager/system-connections/sensor-{{ item.name }}.nmconnection"
         mode: "0600"
-      loop: "{{ sensor_ports }}"
+      loop: "{{ ethernet_ports }}"
 
     - name: Reload NetworkManager connections
       become: true
       ansible.builtin.command: nmcli connection reload
 
-    - name: Bring up sensor connections (fails harmlessly if the sensor is unplugged)
+    - name: Bring up Ethernet connections
       become: true
       ansible.builtin.command: "nmcli connection up sensor-{{ item.name }}"
-      loop: "{{ sensor_ports }}"
+      loop: "{{ ethernet_ports }}"
       failed_when: false
 
     # Ouster wants >= 8MB, Blackfly recommends 10MB
