@@ -64,6 +64,42 @@
       ansible.builtin.systemd: 
         daemon_reload: true
       when: linux_router_service.changed
+
+    # Mount the ssd
+    
+    - name: Ensure mount point directory exists
+      become: true
+      ansible.builtin.file:
+        path: /mnt/ssd
+        state: directory
+        mode: '0755'
+
+    - name: Get UUID of the NVMe SSD partition
+      become: true
+      ansible.builtin.command: blkid -s UUID -o value /dev/nvme0n1p1
+      register: nvme_uuid
+      changed_when: false
+      failed_when: false
+
+    - name: Clear internal storage ghost files if SSD is not yet mounted
+      become: true
+      ansible.builtin.shell: |
+        if ! mountpoint -q /mnt/ssd; then
+          rm -rf /mnt/ssd/*
+        fi
+      changed_when: false
+      when: nvme_uuid.stdout != ""
+
+    - name: Mount NVMe SSD and add to fstab
+      become: true
+      ansible.posix.mount:
+        path: /mnt/ssd
+        src: "UUID={{ nvme_uuid.stdout }}"
+        fstype: ext4
+        opts: defaults,noatime
+        state: mounted
+      when: nvme_uuid.stdout != ""
+
     
     # Drivebrain Service Setup
 
