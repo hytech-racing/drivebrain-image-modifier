@@ -67,7 +67,6 @@
       when: linux_router_service.changed
 
     # Mount the ssd
-
     - name: Ensure mount point directory exists
       become: true
       ansible.builtin.file:
@@ -102,8 +101,35 @@
       when: nvme_uuid.stdout != ""
 
     
-    # Drivebrain Service Setup
+    # MCAP HTTP server
+    - name: Install Python 3
+      become: true
+      ansible.builtin.apt:
+        name:
+          - python3
+        state: present
+        update_cache: true
 
+    - name: Install HTTP server service
+      become: true
+      ansible.builtin.copy:
+        src: files/http-server.service
+        dest: /etc/systemd/system/http-server.service
+        mode: "0644"
+
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start HTTP server
+      become: true
+      ansible.builtin.systemd:
+        name: http-server
+        enabled: true
+        state: started
+    
+    # Drivebrain Service Setup
     - name: Install Drivebrain Sensor Deps
       become: true
       ansible.builtin.apt:
@@ -215,10 +241,6 @@
       ansible.builtin.shell: nvpmodel -q | grep -q MAXN || (echo NO | nvpmodel -m 0)
       register: nvpmodel_result
       changed_when: nvpmodel_result.stdout != ""
-
-    - name: Disconnect the wifi device
-      become: true
-      ansible.builtin.command: nmcli device disconnect wlP1p1s0
 
     # This should always be last after all actions requiring Internet access are completed
     - name: Enable and start linux-router
