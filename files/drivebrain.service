@@ -1,11 +1,14 @@
 [Unit]
 Description=Drivebrain Service
 After=network.target
+StartLimitBurst=5
+StartLimitIntervalSec=60s
 
 [Service]
 Type=simple
 ExecStart=/usr/local/bin/drivebrain -c /home/hytech/config/drivebrain_config.json -d /home/hytech/config/hytech.dbc
 Restart=on-failure
+RestartSec=2s
 
 [Install]
 WantedBy=multi-user.target
