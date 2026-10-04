@@ -24,6 +24,7 @@
       ansible.builtin.systemd:
         daemon_reload: true
 
+    # required for macOS to use usb-ethernet link
     - name: Enable and start USB NCM bridge service
       become: true
       ansible.builtin.systemd:
@@ -31,32 +32,28 @@
         enabled: true
         state: started
 
-    # Learn a teammate laptop's Internet Sharing settings on l4tbr0.
-    - name: Install laptop sharing DHCP client configuration
+    # allow jetson to discover internet sharing settings
+    - name: Install laptop sharing files
       become: true
       ansible.builtin.copy:
-        src: dhclient-tegra-laptop.conf
-        dest: /etc/dhcp/dhclient-tegra-laptop.conf
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
         owner: root
         group: root
-        mode: "0644"
-      register: laptop_dhclient_config
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: dhclient-internet-sharing.conf, dest: /etc/dhcp/dhclient-internet-sharing.conf, mode: '0644' }
+        - { src: dhcp-lease-configuration, dest: /usr/local/sbin/dhcp-lease-configuration, mode: '0755' }
+        - { src: dhcp-lease-renewal.service, dest: /etc/systemd/system/dhcp-lease-renewal.service, mode: '0644' }
+        - { src: host-dhcp-change-watch, dest: /usr/local/sbin/host-dhcp-change-watch, mode: '0755' }
+        - { src: host-dhcp-change-watch.service, dest: /etc/systemd/system/host-dhcp-change-watch.service, mode: '0644' }
+      register: laptop_sharing_files
 
-    - name: Install laptop sharing DHCP lease callback
-      become: true
-      ansible.builtin.copy:
-        src: tegra-laptop-dhcp
-        dest: /usr/local/sbin/tegra-laptop-dhcp
-        owner: root
-        group: root
-        mode: "0755"
-      register: laptop_dhclient_callback
-
-    - name: Permit dhclient to run the laptop sharing callback
+    - name: Permit dhclient to run the lease callback
       become: true
       ansible.builtin.lineinfile:
         path: /etc/apparmor.d/local/sbin.dhclient
-        line: '  /usr/local/sbin/tegra-laptop-dhcp Uxr,'
+        line: '  /usr/local/sbin/dhcp-lease-configuration Uxr,'
         create: true
         owner: root
         group: root
@@ -68,50 +65,20 @@
       ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/sbin.dhclient
       when: laptop_dhclient_apparmor_rule.changed
 
-    - name: Install laptop sharing DHCP client service
-      become: true
-      ansible.builtin.copy:
-        src: tegra-laptop-dhcp.service
-        dest: /etc/systemd/system/tegra-laptop-dhcp.service
-        owner: root
-        group: root
-        mode: "0644"
-      register: laptop_dhclient_service
-
-    - name: Install laptop USB link watcher
-      become: true
-      ansible.builtin.copy:
-        src: tegra-laptop-dhcp-watch
-        dest: /usr/local/sbin/tegra-laptop-dhcp-watch
-        owner: root
-        group: root
-        mode: "0755"
-      register: laptop_dhclient_watch_script
-
-    - name: Install laptop USB link watcher service
-      become: true
-      ansible.builtin.copy:
-        src: tegra-laptop-dhcp-watch.service
-        dest: /etc/systemd/system/tegra-laptop-dhcp-watch.service
-        owner: root
-        group: root
-        mode: "0644"
-      register: laptop_dhclient_watch_unit
-
     - name: Enable and start laptop sharing DHCP client
       become: true
       ansible.builtin.systemd:
-        name: tegra-laptop-dhcp.service
+        name: dhcp-lease-renewal.service
         enabled: true
-        daemon_reload: "{{ laptop_dhclient_service.changed or laptop_dhclient_watch_unit.changed }}"
-        state: "{{ 'restarted' if (laptop_dhclient_config.changed or laptop_dhclient_callback.changed or laptop_dhclient_apparmor_rule.changed or laptop_dhclient_service.changed) else 'started' }}"
+        daemon_reload: "{{ laptop_sharing_files.results[2].changed or laptop_sharing_files.results[4].changed }}"
+        state: "{{ 'restarted' if (laptop_sharing_files.results[0].changed or laptop_sharing_files.results[1].changed or laptop_sharing_files.results[2].changed or laptop_dhclient_apparmor_rule.changed) else 'started' }}"
 
     - name: Enable and start laptop USB link watcher
       become: true
       ansible.builtin.systemd:
-        name: tegra-laptop-dhcp-watch.service
+        name: host-dhcp-change-watch.service
         enabled: true
-        state: "{{ 'restarted' if (laptop_dhclient_watch_script.changed or laptop_dhclient_watch_unit.changed) else 'started' }}"
+        state: "{{ 'restarted' if (laptop_sharing_files.results[3].changed or laptop_sharing_files.results[4].changed) else 'started' }}"
 
     # Linux router setup
     - name: Install linux-router dependencies
@@ -249,7 +216,7 @@
 
     - name: Read laptop gateway learned by DHCP
       become: true
-      ansible.builtin.command: cat /run/tegra-laptop-dhcp.state
+      ansible.builtin.command: cat /run/dhcp-lease-configuration.state
       register: laptop_dhcp_state
       changed_when: false
 
@@ -275,4 +242,3 @@
           name: linux-router
           enabled: true
           state: started
-

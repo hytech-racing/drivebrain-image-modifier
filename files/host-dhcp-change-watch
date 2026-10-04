@@ -5,7 +5,7 @@ set -eu
   case "$event" in
     *": usb0:"*|*": usb1:"*)
       /usr/bin/sleep 2
-      /usr/bin/systemctl restart tegra-laptop-dhcp.service
+      /usr/bin/systemctl restart dhcp-lease-renewal.service
       ;;
   esac
 done
