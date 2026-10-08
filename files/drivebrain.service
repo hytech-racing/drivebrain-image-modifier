@@ -1,6 +1,7 @@
 [Unit]
 Description=Drivebrain Service
-After=network.target
+After=network.target can-setup.service
+Wants=can-setup.service
 StartLimitBurst=5
 StartLimitIntervalSec=60s
 

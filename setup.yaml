@@ -129,6 +129,34 @@
         enabled: true
         state: started
     
+    # CAN bus setup (modules, pinmux, can0/can1 at 1Mbit)
+    - name: Install busybox for devmem
+      become: true
+      ansible.builtin.apt:
+        name:
+          - busybox
+        state: present
+        update_cache: true
+
+    - name: Install CAN setup service
+      become: true
+      ansible.builtin.copy:
+        src: files/can-setup.service
+        dest: /etc/systemd/system/can-setup.service
+        mode: "0644"
+
+    - name: Reload systemd
+      become: true
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Enable and start CAN setup service
+      become: true
+      ansible.builtin.systemd:
+        name: can-setup
+        enabled: true
+        state: started
+
     # Drivebrain Service Setup
     - name: Install Drivebrain Sensor Deps
       become: true

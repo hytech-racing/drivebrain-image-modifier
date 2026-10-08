@@ -1,0 +1,20 @@
+[Unit]
+Description=Bring up Jetson Orin CAN interfaces
+Before=drivebrain.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe can
+ExecStart=/usr/sbin/modprobe can_raw
+ExecStart=/usr/sbin/modprobe mttcan
+# Pinmux for can0/can1 din/dout pins
+ExecStart=/usr/bin/busybox devmem 0x0c303000 32 0x0000C400
+ExecStart=/usr/bin/busybox devmem 0x0c303008 32 0x0000C458
+ExecStart=/usr/bin/busybox devmem 0x0c303010 32 0x0000C400
+ExecStart=/usr/bin/busybox devmem 0x0c303018 32 0x0000C458
+ExecStart=/usr/sbin/ip link set can0 up type can bitrate 1000000
+ExecStart=/usr/sbin/ip link set can1 up type can bitrate 1000000
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
