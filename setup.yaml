@@ -26,12 +26,61 @@
       ansible.builtin.systemd:
         daemon_reload: true
 
+    # required for macOS to use usb-ethernet link
     - name: Enable and start USB NCM bridge service
       become: true
       ansible.builtin.systemd:
         name: usb-ncm-link
         enabled: true
         state: started
+
+    # allow jetson to discover internet sharing settings
+    - name: Install laptop sharing files
+      become: true
+      ansible.builtin.copy:
+        src: "{{ item.src }}"
+        dest: "{{ item.dest }}"
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: dhclient-internet-sharing.conf, dest: /etc/dhcp/dhclient-internet-sharing.conf, mode: '0644' }
+        - { src: dhcp-lease-configuration, dest: /usr/local/sbin/dhcp-lease-configuration, mode: '0755' }
+        - { src: dhcp-lease-renewal.service, dest: /etc/systemd/system/dhcp-lease-renewal.service, mode: '0644' }
+        - { src: host-dhcp-change-watch, dest: /usr/local/sbin/host-dhcp-change-watch, mode: '0755' }
+        - { src: host-dhcp-change-watch.service, dest: /etc/systemd/system/host-dhcp-change-watch.service, mode: '0644' }
+      register: laptop_sharing_files
+
+    - name: Permit dhclient to run the lease callback
+      become: true
+      ansible.builtin.lineinfile:
+        path: /etc/apparmor.d/local/sbin.dhclient
+        line: '  /usr/local/sbin/dhcp-lease-configuration Uxr,'
+        create: true
+        owner: root
+        group: root
+        mode: "0644"
+      register: laptop_dhclient_apparmor_rule
+
+    - name: Reload dhclient AppArmor profile
+      become: true
+      ansible.builtin.command: apparmor_parser -r /etc/apparmor.d/sbin.dhclient
+      when: laptop_dhclient_apparmor_rule.changed
+
+    - name: Enable and start laptop sharing DHCP client
+      become: true
+      ansible.builtin.systemd:
+        name: dhcp-lease-renewal.service
+        enabled: true
+        daemon_reload: "{{ laptop_sharing_files.results[2].changed or laptop_sharing_files.results[4].changed }}"
+        state: "{{ 'restarted' if (laptop_sharing_files.results[0].changed or laptop_sharing_files.results[1].changed or laptop_sharing_files.results[2].changed or laptop_dhclient_apparmor_rule.changed) else 'started' }}"
+
+    - name: Enable and start laptop USB link watcher
+      become: true
+      ansible.builtin.systemd:
+        name: host-dhcp-change-watch.service
+        enabled: true
+        state: "{{ 'restarted' if (laptop_sharing_files.results[3].changed or laptop_sharing_files.results[4].changed) else 'started' }}"
 
     # Linux router setup
     - name: Install linux-router dependencies
@@ -314,6 +363,16 @@
         - ptp4l-sensors
         - phc2sys-sensors
 
+    - name: Read laptop gateway learned by DHCP
+      become: true
+      ansible.builtin.command: cat /run/dhcp-lease-configuration.state
+      register: laptop_dhcp_state
+      changed_when: false
+
+    - name: Show laptop gateway
+      ansible.builtin.debug:
+        msg: "Laptop gateway on l4tbr0: {{ laptop_dhcp_state.stdout.split()[1] }}"
+        
     # Max performance power mode
     - name: Set MAXN power mode
       become: true

@@ -1,0 +1,18 @@
+[Unit]
+Description=Renew host Internet Sharing DHCP lease over USB
+After=network.target nv-l4t-usb-device-mode.service usb-ncm-link.service
+Wants=usb-ncm-link.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/test -d /sys/class/net/l4tbr0
+ExecStart=/usr/sbin/dhclient -4 -d -v -cf /etc/dhcp/dhclient-internet-sharing.conf -sf /usr/local/sbin/dhcp-lease-configuration -pf /run/dhcp-lease-renewal.pid -lf /var/lib/dhcp/dhcp-lease-renewal.leases l4tbr0
+ExecStop=/usr/sbin/dhclient -4 -r -cf /etc/dhcp/dhclient-internet-sharing.conf -sf /usr/local/sbin/dhcp-lease-configuration -pf /run/dhcp-lease-renewal.pid -lf /var/lib/dhcp/dhcp-lease-renewal.leases l4tbr0
+ExecStopPost=/usr/bin/env interface=l4tbr0 reason=STOP /usr/local/sbin/dhcp-lease-configuration
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

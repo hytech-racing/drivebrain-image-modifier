@@ -1,0 +1,13 @@
+[Unit]
+Description=Refresh host DHCP lease when USB link changes
+After=usb-ncm-link.service dhcp-lease-renewal.service
+Wants=usb-ncm-link.service dhcp-lease-renewal.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/host-dhcp-change-watch
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
