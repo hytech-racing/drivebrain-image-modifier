@@ -8,6 +8,7 @@
     - { name: cam1, iface: enP5p1s0f1, ip: 192.168.1.102/24, mtu: 9000 }
     - { name: cam2, iface: enP5p1s0f2, ip: 192.168.2.102/24, mtu: 9000 }
     - { name: lidar, iface: enP5p1s0f3, ip: 169.254.0.1/16, mtu: 1500 }
+    - { name: car, iface: enP5p1s0f0, ip: 192.168.3.30/24, mtu: 1500 }
     - { name: main, iface: end0, ip: 192.168.10.1/24, mtu: 1500 }
     phoenix6_version: "26.3.0"
 
